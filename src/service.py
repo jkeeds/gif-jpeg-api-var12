@@ -6,6 +6,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from src.storage import SQLiteStore
 
 MAX_CONVERSION_SECONDS = 60
 
@@ -23,28 +24,42 @@ class ConversionService:
         self.executor = ThreadPoolExecutor(max_workers=2)
 
     def add_assignment(self, participant, input_name, tags=""):
-        """Create a queued assignment and launch its worker if requested."""
+        """Create an assignment and schedule processing if appropriate."""
         if not self.store.participant_retrieve(participant):
             raise ValueError("Participant does not exist")
         if not input_name or Path(input_name).name != input_name:
             raise ValueError("Input must be a simple GIF filename")
         if Path(input_name).suffix.lower() != ".gif":
             raise ValueError("Input filename must end with .gif")
-        if not self.test_mode and not (self.upload_dir / input_name).is_file():
+        if not self.test_mode and not (
+            self.upload_dir / input_name
+        ).is_file():
             raise ValueError("Input GIF not found in uploads directory")
-        assignment = self.store.assignment_add(participant, input_name, tags)
-        result = self.store.result_add(
-            assignment["identifier"], "", "queued", "", 0,
+
+        assignment = self.store.assignment_add(
+            participant, input_name, tags,
         )
+        is_sqlite = isinstance(self.store, SQLiteStore)
+        initial_stage = "pending" if is_sqlite else "queued"
+
+        result = self.store.result_add(
+            assignment["identifier"], "", initial_stage, "", 0,
+        )
+
         if self.test_mode:
-            self._finish(assignment["identifier"], result["identifier"],
-                         "test", "skipped (test mode)", "")
-        else:
+            self._finish(
+                assignment["identifier"], result["identifier"],
+                "test", "skipped (test mode)", "",
+            )
+        elif not is_sqlite:
             self.executor.submit(
                 self._convert, assignment["identifier"],
                 result["identifier"], input_name,
             )
-        return self.store.assignment_retrieve(assignment["identifier"])
+
+        return self.store.assignment_retrieve(
+            assignment["identifier"]
+        )
 
     def _finish(self, assignment_id, result_id, stage, response, error):
         """Commit matching statuses to both tables."""

@@ -7,7 +7,6 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-
 TABLE_NAMES = ("participants", "assignments", "results")
 
 
@@ -261,7 +260,7 @@ class SQLiteStore:
         return self._insert(
             "assignment",
             {"datetime": _now(), "input": input_name,
-             "participant": participant, "tags": tags, "stage": "queued"},
+             "participant": participant, "tags": tags, "stage": "pending"},
         )
 
     def assignment_read(self, **filters):
