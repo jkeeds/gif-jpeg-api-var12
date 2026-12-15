@@ -3,12 +3,17 @@
 import argparse
 import configparser
 from pathlib import Path
-
-from bottle import run
+from socketserver import ThreadingMixIn
+from wsgiref.simple_server import WSGIServer, make_server
 
 from src.api import create_app
 from src.service import ConversionService
 from src.storage import FileStore, SQLiteStore
+
+
+class ThreadingWSGIServer(ThreadingMixIn, WSGIServer):
+    """Handle HTTP requests in separate threads."""
+    daemon_threads = True
 
 
 ROOT = Path(__file__).resolve().parent
@@ -44,8 +49,13 @@ def main(argv=None):
         store, folder / "uploads", folder / "outputs", args.test_mode,
     )
     try:
-        run(app=create_app(service, username, password),
-            host=args.host, port=args.port, quiet=False)
+        app = create_app(service, username, password)
+        server = make_server(
+            args.host, args.port, app,
+            server_class=ThreadingWSGIServer,
+        )
+        print(f'Server listening on http://{args.host}:{args.port}/')
+        server.serve_forever()
     finally:
         service.close()
 
